@@ -1097,8 +1097,14 @@ pub(crate) fn release_id_from_update_url(update_url: &str) -> ResultType<String>
     };
     let segments = segments.collect::<Vec<_>>();
     let release_id = match segments.as_slice() {
-        ["rustdesk", "rustdesk", "releases", "tag", release_id] => *release_id,
-        ["rustdesk", "rustdesk", "releases", "tag", release_id, ""] => *release_id,
+        // M-Assist: only release pages of the own repository.
+        [owner, repo, "releases", "tag", release_id]
+        | [owner, repo, "releases", "tag", release_id, ""]
+            if *owner == crate::m_assist::UPDATE_OWNER
+                && *repo == crate::m_assist::UPDATE_REPO =>
+        {
+            *release_id
+        }
         _ => bail!(
             "Update URL is not a RustDesk release tag URL: {}",
             update_url
@@ -1152,7 +1158,10 @@ fn clear_software_update_url() {
 
 fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
     let resp: hbb_common::VersionCheckResponse = serde_json::from_slice(&bytes)?;
-    let response_url = resp.url;
+    apply_latest_release_url(resp.url)
+}
+
+fn apply_latest_release_url(response_url: String) -> ResultType<()> {
     let release_id = release_id_from_update_url(&response_url)?;
     let latest_release_version = display_version_from_release_id(&release_id)?;
 
@@ -1173,10 +1182,39 @@ fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
     Ok(())
 }
 
-// No need to check `danger_accept_invalid_cert` for now.
-// Because the url is always `https://api.rustdesk.com/version/latest`.
+/// M-Assist: asks only GitHub for the newest release of the own repository
+/// (never api.rustdesk.com). Without a built-in update key nothing is checked.
 #[tokio::main(flavor = "current_thread")]
 pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+    if crate::m_assist::update_pub_key().is_none() {
+        clear_software_update_url();
+        return Ok(());
+    }
+    let url = crate::m_assist::latest_release_url();
+    let proxy_conf = Config::get_socks();
+    let tls_url = get_url_for_tls(&url, &proxy_conf);
+    let tls_type = get_cached_tls_type(tls_url).unwrap_or(TlsType::Rustls);
+    let client = create_http_client_async(tls_type, false);
+    let result: ResultType<()> = async {
+        // GitHub answers /releases/latest with a redirect to /releases/tag/<id>.
+        let resp = client.get(&url).send().await?;
+        if !resp.status().is_success() {
+            bail!("Software update check failed with HTTP status: {}", resp.status());
+        }
+        apply_latest_release_url(resp.url().to_string())
+    }
+    .await;
+    if result.is_err() {
+        clear_software_update_url();
+    }
+    result
+}
+
+// No need to check `danger_accept_invalid_cert` for now.
+// Because the url is always `https://api.rustdesk.com/version/latest`.
+#[allow(dead_code)]
+#[tokio::main(flavor = "current_thread")]
+async fn do_check_software_update_rustdesk() -> hbb_common::ResultType<()> {
     let (request, url) =
         hbb_common::version_check_request(hbb_common::VER_TYPE_RUSTDESK_CLIENT.to_string());
     let proxy_conf = Config::get_socks();
@@ -3135,7 +3173,7 @@ mod tests {
 
     #[test]
     fn parses_stable_rustdesk_release_url() {
-        let update_url = "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6";
+        let update_url = "https://github.com/MrMarkus42/m-assist/releases/tag/v1.4.6";
 
         assert_eq!(release_id_from_update_url(update_url).unwrap(), "v1.4.6");
         assert_eq!(display_version_from_release_id("v1.4.6").unwrap(), "1.4.6");
@@ -3148,19 +3186,21 @@ mod tests {
     #[test]
     fn rejects_untrusted_release_urls_and_unstable_versions() {
         for update_url in [
-            "http://github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com:8443/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://github.com:443/rustdesk/rustdesk/releases/tag/v1.4.6",
-            "https://user@github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
+            "http://github.com/MrMarkus42/m-assist/releases/tag/v1.4.6",
+            "https://github.com:8443/MrMarkus42/m-assist/releases/tag/v1.4.6",
+            "https://github.com:443/MrMarkus42/m-assist/releases/tag/v1.4.6",
+            "https://user@github.com/MrMarkus42/m-assist/releases/tag/v1.4.6",
             "https://example.com/rustdesk/rustdesk/releases/tag/v1.4.6",
             "https://github.com/other/rustdesk/releases/tag/v1.4.6",
             "https://github.com/rustdesk/other/releases/tag/v1.4.6",
-            "https://github.com/rustdesk/rustdesk/releases/download/v1.4.6/rustdesk.exe",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6?x=1",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6#asset",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6/extra",
-            "https://github.com/rustdesk/rustdesk/releases/tag/v1%2F4%2F6",
-            "https://github.com/rustdesk/rustdesk/releases/tag/%2e%2e",
+            // M-Assist: the stock RustDesk release must never be accepted.
+            "https://github.com/rustdesk/rustdesk/releases/tag/v1.4.6",
+            "https://github.com/MrMarkus42/m-assist/releases/download/v1.4.6/rustdesk.exe",
+            "https://github.com/MrMarkus42/m-assist/releases/tag/v1.4.6?x=1",
+            "https://github.com/MrMarkus42/m-assist/releases/tag/v1.4.6#asset",
+            "https://github.com/MrMarkus42/m-assist/releases/tag/v1.4.6/extra",
+            "https://github.com/MrMarkus42/m-assist/releases/tag/v1%2F4%2F6",
+            "https://github.com/MrMarkus42/m-assist/releases/tag/%2e%2e",
         ] {
             assert!(release_id_from_update_url(update_url).is_err());
         }

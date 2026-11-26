@@ -92,6 +92,22 @@ pub fn update_pub_key() -> Option<&'static str> {
     value(UPDATE_PUB_KEY)
 }
 
+/// Updates come only from the releases of this GitHub repository.
+pub const UPDATE_OWNER: &str = "MrMarkus42";
+pub const UPDATE_REPO: &str = "m-assist";
+pub const UPDATE_METADATA_FILE: &str = "m-assist-update.json";
+/// The trusted comment of the metadata signature must be exactly this text
+/// plus the release id, so a signature cannot be reused for another release.
+pub const UPDATE_TRUSTED_COMMENT_PREFIX: &str = "m-assist-update ";
+
+pub fn latest_release_url() -> String {
+    format!("https://github.com/{UPDATE_OWNER}/{UPDATE_REPO}/releases/latest")
+}
+
+pub fn release_download_prefix(release_id: &str) -> String {
+    format!("https://github.com/{UPDATE_OWNER}/{UPDATE_REPO}/releases/download/{release_id}/")
+}
+
 fn b64(s: &str) -> hbb_common::ResultType<Vec<u8>> {
     use hbb_common::base64::{engine::general_purpose::STANDARD, Engine as _};
     let bytes = STANDARD.decode(s.trim())?;
@@ -166,6 +182,13 @@ pub fn verify_minisign(
     Ok(trusted.to_owned())
 }
 
+/// Test helper: signs `data` like minisign does; returns (public key, .minisig text).
+#[cfg(test)]
+pub(crate) fn test_sign(data: &[u8], trusted: &str) -> (String, String) {
+    let (pk, sig, _) = minisign_tests::make(data, trusted);
+    (pk, sig)
+}
+
 #[cfg(test)]
 mod minisign_tests {
     use super::*;
@@ -175,7 +198,7 @@ mod minisign_tests {
     };
 
     /// Builds a minisign-format key and signature the way minisign does.
-    fn make(data: &[u8], trusted: &str) -> (String, String, sign::SecretKey) {
+    pub(super) fn make(data: &[u8], trusted: &str) -> (String, String, sign::SecretKey) {
         hbb_common::sodiumoxide::init().unwrap();
         let (pk, sk) = sign::gen_keypair();
         let id = [1u8, 2, 3, 4, 5, 6, 7, 8];

@@ -169,6 +169,70 @@ pub(crate) fn verify_update_metadata(
     )
 }
 
+/// M-Assist: verifies update metadata signed with minisign by the owner.
+/// The trusted comment binds the signature to one release id; version,
+/// release id, app, package id, file names and download prefix are checked
+/// like in the stock path.
+pub(crate) fn verify_m_assist_update_metadata(
+    metadata_bytes: &[u8],
+    minisig_bytes: &[u8],
+    requirements: UpdateMetadataRequirements<'_>,
+) -> ResultType<VerifiedUpdateArtifact> {
+    let Some(pub_key) = crate::m_assist::update_pub_key() else {
+        return Err(anyhow!("no update key built in"));
+    };
+    verify_m_assist_update_metadata_with_key(pub_key, metadata_bytes, minisig_bytes, requirements)
+}
+
+fn verify_m_assist_update_metadata_with_key(
+    pub_key: &str,
+    metadata_bytes: &[u8],
+    minisig_bytes: &[u8],
+    requirements: UpdateMetadataRequirements<'_>,
+) -> ResultType<VerifiedUpdateArtifact> {
+    let minisig = std::str::from_utf8(minisig_bytes).context("invalid update signature text")?;
+    let trusted = crate::m_assist::verify_minisign(pub_key, metadata_bytes, minisig)?;
+    let expected_comment = format!(
+        "{}{}",
+        crate::m_assist::UPDATE_TRUSTED_COMMENT_PREFIX,
+        requirements.expected_release_id
+    );
+    if trusted != expected_comment {
+        return Err(anyhow!("update signature belongs to another release"));
+    }
+    let metadata: UpdateMetadata =
+        serde_json::from_slice(metadata_bytes).context("invalid update metadata JSON")?;
+    if metadata.schema_version != METADATA_SCHEMA_VERSION {
+        return Err(anyhow!("unsupported update metadata schema version"));
+    }
+    if metadata.app != M_ASSIST_UPDATE_APP || metadata.package_id != M_ASSIST_UPDATE_APP {
+        return Err(anyhow!("update metadata is not for M-Assist"));
+    }
+    if metadata.version != requirements.expected_version
+        || metadata.release_id != requirements.expected_release_id
+    {
+        return Err(anyhow!("update metadata version mismatch"));
+    }
+    for artifact in &metadata.artifacts {
+        validate_artifact_file_name(&artifact.file_name)?;
+    }
+    let artifact = select_artifact(&metadata, &requirements.artifact)?;
+    validate_artifact(
+        artifact,
+        ArtifactUrlPolicy::ExactPrefix(requirements.expected_artifact_url_prefix),
+    )?;
+    Ok(VerifiedUpdateArtifact {
+        version: metadata.version.clone(),
+        url: artifact.url.clone(),
+        #[cfg(target_os = "macos")]
+        file_name: artifact.file_name.clone(),
+        size: artifact.size,
+        sha256: artifact.sha256.clone(),
+    })
+}
+
+const M_ASSIST_UPDATE_APP: &str = "m-assist";
+
 fn validate_signature_schema(signature: &UpdateSignature) -> ResultType<()> {
     if signature.schema_version != SIGNATURE_SCHEMA_VERSION {
         return Err(anyhow!("unsupported update signature schema version"));
@@ -269,3 +333,73 @@ fn select_artifact<'a>(
 #[cfg(test)]
 #[path = "update_metadata_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod m_assist_tests {
+    use super::*;
+
+    const SHA: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+    fn metadata(app: &str, version: &str, release: &str, url_repo: &str) -> Vec<u8> {
+        format!(
+            r#"{{"schema_version":1,"app":"{app}","package_id":"{app}","version":"{version}",
+"release_id":"{release}","published_at":"2026-11-26T00:00:00Z","signature_key_id":"minisign",
+"artifacts":[{{"platform":"windows","arch":"x86_64","format":"exe",
+"url":"https://github.com/{url_repo}/releases/download/{release}/m-assist-{version}-x86_64.exe",
+"file_name":"m-assist-{version}-x86_64.exe","size":1000,"sha256":"{SHA}"}}]}}"#
+        )
+        .into_bytes()
+    }
+
+    fn check(meta: &[u8], comment: &str, release: &str) -> ResultType<VerifiedUpdateArtifact> {
+        let (pk, sig) = crate::m_assist::test_sign(meta, comment);
+        let prefix = crate::m_assist::release_download_prefix(release);
+        verify_m_assist_update_metadata_with_key(
+            &pk,
+            meta,
+            sig.as_bytes(),
+            UpdateMetadataRequirements {
+                expected_version: release,
+                expected_release_id: release,
+                expected_artifact_url_prefix: &prefix,
+                artifact: UpdateArtifactQuery {
+                    platform: "windows",
+                    arch: "x86_64",
+                    format: "exe",
+                },
+            },
+        )
+    }
+
+    #[test]
+    fn valid_update_is_accepted() {
+        let m = metadata("m-assist", "1.4.6", "1.4.6", "MrMarkus42/m-assist");
+        let a = check(&m, "m-assist-update 1.4.6", "1.4.6").unwrap();
+        assert_eq!(a.version, "1.4.6");
+        assert_eq!(a.sha256, SHA);
+    }
+
+    #[test]
+    fn signature_for_other_release_is_rejected() {
+        let m = metadata("m-assist", "1.4.6", "1.4.6", "MrMarkus42/m-assist");
+        assert!(check(&m, "m-assist-update 1.4.5", "1.4.6").is_err());
+    }
+
+    #[test]
+    fn stock_rustdesk_metadata_is_rejected() {
+        let m = metadata("rustdesk", "1.4.6", "1.4.6", "MrMarkus42/m-assist");
+        assert!(check(&m, "m-assist-update 1.4.6", "1.4.6").is_err());
+    }
+
+    #[test]
+    fn download_from_other_repo_is_rejected() {
+        let m = metadata("m-assist", "1.4.6", "1.4.6", "rustdesk/rustdesk");
+        assert!(check(&m, "m-assist-update 1.4.6", "1.4.6").is_err());
+    }
+
+    #[test]
+    fn version_mismatch_is_rejected() {
+        let m = metadata("m-assist", "1.4.7", "1.4.6", "MrMarkus42/m-assist");
+        assert!(check(&m, "m-assist-update 1.4.6", "1.4.6").is_err());
+    }
+}
