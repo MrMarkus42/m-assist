@@ -397,6 +397,51 @@ mod m_assist_tests {
         assert!(check(&m, "m-assist-update 1.4.6", "1.4.6").is_err());
     }
 
+    /// Public key of the real M-Assist update key (not secret).
+    const REAL_UPDATE_KEY: &str = "RWR3DEthRXi4dVHkhIhamrX8vPrbwW+6eKZpoRz+0njBgnwuYZO+5Kxr";
+    const INTEROP_JSON: &[u8] = include_bytes!("../res/m-assist/interop/m-assist-update.json");
+    const INTEROP_SIG: &[u8] = include_bytes!("../res/m-assist/interop/m-assist-update.json.minisig");
+
+    fn interop(meta: &[u8], release: &str) -> ResultType<VerifiedUpdateArtifact> {
+        let prefix = crate::m_assist::release_download_prefix(release);
+        verify_m_assist_update_metadata_with_key(
+            REAL_UPDATE_KEY,
+            meta,
+            INTEROP_SIG,
+            UpdateMetadataRequirements {
+                expected_version: release,
+                expected_release_id: release,
+                expected_artifact_url_prefix: &prefix,
+                artifact: UpdateArtifactQuery {
+                    platform: "windows",
+                    arch: "x86_64",
+                    format: "exe",
+                },
+            },
+        )
+    }
+
+    /// Signed with the real minisign tool and the real key: proves that our
+    /// verifier understands genuine minisign signatures.
+    #[test]
+    fn real_minisign_signature_is_accepted() {
+        let a = interop(INTEROP_JSON, "0.0.0-interop").unwrap();
+        assert_eq!(a.version, "0.0.0-interop");
+    }
+
+    #[test]
+    fn real_minisign_signature_rejects_changed_file() {
+        let mut m = INTEROP_JSON.to_vec();
+        let i = m.iter().position(|b| *b == b'1').unwrap();
+        m[i] = b'2';
+        assert!(interop(&m, "0.0.0-interop").is_err());
+    }
+
+    #[test]
+    fn real_minisign_signature_rejects_other_release() {
+        assert!(interop(INTEROP_JSON, "1.4.6").is_err());
+    }
+
     #[test]
     fn version_mismatch_is_rejected() {
         let m = metadata("m-assist", "1.4.7", "1.4.6", "MrMarkus42/m-assist");

@@ -1,1 +1,3 @@
 * text=auto
+# signed test files: never change line endings
+res/m-assist/interop/* -text
