@@ -90,7 +90,43 @@ fn install_android_deps() {
     println!("cargo:rustc-link-lib=OpenSLES");
 }
 
+/// M-Assist: check the build-time server values. A built-in server without a
+/// valid public key would let clients talk to a server they cannot verify,
+/// so such a build must fail. Only public values are allowed here.
+fn check_m_assist_env() {
+    for k in [
+        "MASSIST_RENDEZVOUS_SERVER",
+        "MASSIST_RELAY_SERVER",
+        "MASSIST_API_SERVER",
+        "MASSIST_PUB_KEY",
+    ] {
+        println!("cargo:rerun-if-env-changed={k}");
+    }
+    let get = |k: &str| std::env::var(k).unwrap_or_default().trim().to_owned();
+    let server = get("MASSIST_RENDEZVOUS_SERVER");
+    if server.is_empty() {
+        println!("cargo:warning=M-Assist: no built-in server (MASSIST_RENDEZVOUS_SERVER not set)");
+        return;
+    }
+    let key = get("MASSIST_PUB_KEY");
+    let b64 = |c: char| c.is_ascii_alphanumeric() || c == '+' || c == '/';
+    // An ed25519 public key in base64 is 44 characters ending in one '='.
+    let valid = key.len() == 44 && key.ends_with('=') && key[..43].chars().all(b64);
+    if !valid {
+        panic!("M-Assist: MASSIST_PUB_KEY must be the server's public key (44 base64 characters)");
+    }
+    for k in ["MASSIST_RELAY_SERVER", "MASSIST_API_SERVER"] {
+        if get(k).is_empty() {
+            panic!("M-Assist: {k} must be set together with MASSIST_RENDEZVOUS_SERVER");
+        }
+    }
+    if !get("MASSIST_API_SERVER").starts_with("https://") {
+        panic!("M-Assist: MASSIST_API_SERVER must use https://");
+    }
+}
+
 fn main() {
+    check_m_assist_env();
     hbb_common::gen_version();
     install_android_deps();
     #[cfg(all(windows, feature = "inline"))]

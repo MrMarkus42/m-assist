@@ -2172,6 +2172,11 @@ pub fn prepare_custom_client_update() -> ResultType<bool> {
 }
 
 pub fn get_license_from_exe_name() -> ResultType<CustomServer> {
+    // M-Assist: with a built-in server the file name must never change the
+    // server, key or API address (all callers go through this function).
+    if crate::m_assist::has_builtin_server() {
+        hbb_common::bail!("M-Assist: server is built in");
+    }
     let mut exe = std::env::current_exe()?.to_str().unwrap_or("").to_owned();
     // if defined portable appname entry, replace original executable name with it.
     if let Ok(portable_exe) = std::env::var(PORTABLE_APPNAME_RUNTIME_ENV_KEY) {

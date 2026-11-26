@@ -2507,6 +2507,13 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    // M-Assist: the configuration is built in. A custom.txt next to the
+    // program is ignored, so nobody can redirect the client with a file.
+    apply_custom_client_config(crate::m_assist::builtin_config());
+}
+
+#[allow(dead_code)]
+fn load_custom_client_from_file() {
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2618,8 +2625,16 @@ pub fn read_custom_client(config: &str) {
         log::error!("Failed to dec custom client config");
         return;
     };
+    let Ok(data) = serde_json::from_slice::<serde_json::Value>(&data) else {
+        log::error!("Failed to parse custom client config");
+        return;
+    };
+    apply_custom_client_config(data);
+}
+
+fn apply_custom_client_config(data: serde_json::Value) {
     let Ok(mut data) =
-        serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
+        serde_json::from_value::<std::collections::HashMap<String, serde_json::Value>>(data)
     else {
         log::error!("Failed to parse custom client config");
         return;
