@@ -50,6 +50,10 @@ pub fn builtin_config() -> Value {
     if has_builtin_server() {
         // The server fields are locked anyway; hiding them avoids confusion.
         over.insert(keys::OPTION_HIDE_SERVER_SETTINGS.to_owned(), Value::from("Y"));
+        // The own server is reached through a reverse proxy with WebSocket
+        // support: use WebSocket (TCP) and no UDP. Locked like the server values.
+        over.insert(keys::OPTION_ALLOW_WEBSOCKET.to_owned(), Value::from("Y"));
+        over.insert(keys::OPTION_DISABLE_UDP.to_owned(), Value::from("Y"));
     }
     json!({
         "app-name": APP_NAME,
@@ -69,6 +73,15 @@ mod tests {
             c["override-settings"][keys::OPTION_ALLOW_REMOTE_CONFIG_MODIFICATION],
             "Y"
         );
+    }
+
+    #[test]
+    fn websocket_on_and_udp_off_with_builtin_server() {
+        let c = builtin_config();
+        if has_builtin_server() {
+            assert_eq!(c["override-settings"][keys::OPTION_ALLOW_WEBSOCKET], "Y");
+            assert_eq!(c["override-settings"][keys::OPTION_DISABLE_UDP], "Y");
+        }
     }
 
     #[test]
