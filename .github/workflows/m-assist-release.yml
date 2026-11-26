@@ -332,8 +332,8 @@ jobs:
             pushd /workspace
             export VCPKG_ROOT=/opt/artifacts/vcpkg
             cargo build --locked --lib --features hwcodec,flutter,unix-file-copy-paste --release
-            # Run the M-Assist tests with the same built-in values.
-            cargo test --locked --release --lib --features hwcodec,flutter,unix-file-copy-paste m_assist
+            # No cargo test here: test binaries do not link in this old container
+            # (prebuilt libs need a newer glibc). Tests run before tagging instead.
             rm -rf target/release/deps target/release/build
             rm -rf ~/.cargo/registry
             popd
