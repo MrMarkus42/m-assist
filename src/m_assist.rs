@@ -55,8 +55,15 @@ pub fn builtin_config() -> Value {
         over.insert(keys::OPTION_ALLOW_WEBSOCKET.to_owned(), Value::from("Y"));
         over.insert(keys::OPTION_DISABLE_UDP.to_owned(), Value::from("Y"));
     }
+    // Pre-set, not locked: with an update key built in, "Auto update" starts
+    // ticked after install. Whoever installs can still untick it.
+    let mut default = Map::new();
+    if update_pub_key().is_some() {
+        default.insert(keys::OPTION_ALLOW_AUTO_UPDATE.to_owned(), Value::from("Y"));
+    }
     json!({
         "app-name": APP_NAME,
+        "default-settings": Value::Object(default),
         "override-settings": Value::Object(over),
     })
 }
@@ -82,6 +89,21 @@ mod tests {
             assert_eq!(c["override-settings"][keys::OPTION_ALLOW_WEBSOCKET], "Y");
             assert_eq!(c["override-settings"][keys::OPTION_DISABLE_UDP], "Y");
         }
+    }
+
+    #[test]
+    fn auto_update_preset_but_not_locked() {
+        let c = builtin_config();
+        let want = if update_pub_key().is_some() { "Y" } else { "" };
+        assert_eq!(
+            c["default-settings"][keys::OPTION_ALLOW_AUTO_UPDATE]
+                .as_str()
+                .unwrap_or(""),
+            want
+        );
+        assert!(c["override-settings"]
+            .get(keys::OPTION_ALLOW_AUTO_UPDATE)
+            .is_none());
     }
 
     #[test]
