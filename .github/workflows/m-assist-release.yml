@@ -374,7 +374,10 @@ jobs:
           deb="m-assist-${VERSION}-x86_64.deb"
           dpkg -I "$deb"
           [ "$(dpkg-deb -f "$deb" Package)" = "m-assist" ] || { echo "::error::package is not named m-assist"; exit 1; }
-          dpkg-deb -c "$deb" | grep -q "usr/share/m-assist/m-assist$" || { echo "::error::program /usr/share/m-assist/m-assist missing"; exit 1; }
+          # List first, then search: grep -q would close the pipe early and,
+          # with pipefail, fail the step although the file is there.
+          contents="$(dpkg-deb -c "$deb")"
+          grep -q "usr/share/m-assist/m-assist$" <<<"$contents" || { echo "::error::program /usr/share/m-assist/m-assist missing"; exit 1; }
 
       - name: Upload deb
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
