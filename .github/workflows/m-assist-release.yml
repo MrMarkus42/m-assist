@@ -355,13 +355,26 @@ jobs:
               mv "$name" "m-assist-${{ env.VERSION }}-x86_64.deb"
             done
 
-      - name: Check the deb
+      - name: Rename the package to m-assist
+        # The program calls itself m-assist (service, processes, config, URL scheme);
+        # the stock build packages it as rustdesk. See res/m-assist/rebrand-deb.py.
         shell: bash
         run: |
           set -euo pipefail
           deb="m-assist-${VERSION}-x86_64.deb"
           test -f "$deb"
+          sudo python3 -I res/m-assist/rebrand-deb.py "$deb" rebranded.deb
+          sudo mv rebranded.deb "$deb"
+          sudo chown "$(id -u):$(id -g)" "$deb"
+
+      - name: Check the deb
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="m-assist-${VERSION}-x86_64.deb"
           dpkg -I "$deb"
+          [ "$(dpkg-deb -f "$deb" Package)" = "m-assist" ] || { echo "::error::package is not named m-assist"; exit 1; }
+          dpkg-deb -c "$deb" | grep -q "usr/share/m-assist/m-assist$" || { echo "::error::program /usr/share/m-assist/m-assist missing"; exit 1; }
 
       - name: Upload deb
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -404,7 +417,7 @@ jobs:
           popd
           mkdir -p out
           # appimage-builder ran as root, so the file belongs to root.
-          sudo mv appimage/rustdesk-*-x86_64.AppImage "out/m-assist-${VERSION}-x86_64.AppImage"
+          sudo mv appimage/m-assist-*-x86_64.AppImage "out/m-assist-${VERSION}-x86_64.AppImage"
           sudo chown "$(id -u):$(id -g)" "out/m-assist-${VERSION}-x86_64.AppImage"
 
       - name: Upload AppImage
