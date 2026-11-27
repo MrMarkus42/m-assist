@@ -616,6 +616,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A DRAFT of a previous test run for this tag is replaced; a published
+          # release is never touched.
+          if draft=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null); then
+            if [ "$draft" != "true" ]; then
+              echo "::error::Release $VERSION is already published; build a new version instead."
+              exit 1
+            fi
+            gh release delete "$VERSION" --repo "$GITHUB_REPOSITORY" --yes
+          fi
           gh release create "$VERSION" dist/* \
             --repo "$GITHUB_REPOSITORY" \
             --draft --verify-tag \
