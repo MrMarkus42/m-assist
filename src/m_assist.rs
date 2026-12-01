@@ -32,6 +32,7 @@ pub fn has_builtin_server() -> bool {
 /// The configuration in the same layout the custom-client loader uses.
 pub fn builtin_config() -> Value {
     let mut over = Map::new();
+    let mut default = Map::new();
     for (k, v) in [
         (keys::OPTION_CUSTOM_RENDEZVOUS_SERVER, RENDEZVOUS_SERVER),
         (keys::OPTION_RELAY_SERVER, RELAY_SERVER),
@@ -51,13 +52,14 @@ pub fn builtin_config() -> Value {
         // The server fields are locked anyway; hiding them avoids confusion.
         over.insert(keys::OPTION_HIDE_SERVER_SETTINGS.to_owned(), Value::from("Y"));
         // The own server is reached through a reverse proxy with WebSocket
-        // support: use WebSocket (TCP) and no UDP. Locked like the server values.
-        over.insert(keys::OPTION_ALLOW_WEBSOCKET.to_owned(), Value::from("Y"));
-        over.insert(keys::OPTION_DISABLE_UDP.to_owned(), Value::from("Y"));
+        // support: start with WebSocket (TCP) on and UDP off. Pre-set, not
+        // locked: some machines work badly with WebSocket and need the
+        // switches changed by hand (Settings > Network) or remotely.
+        default.insert(keys::OPTION_ALLOW_WEBSOCKET.to_owned(), Value::from("Y"));
+        default.insert(keys::OPTION_DISABLE_UDP.to_owned(), Value::from("Y"));
     }
     // Pre-set, not locked: with an update key built in, "Auto update" starts
     // ticked after install. Whoever installs can still untick it.
-    let mut default = Map::new();
     if update_pub_key().is_some() {
         default.insert(keys::OPTION_ALLOW_AUTO_UPDATE.to_owned(), Value::from("Y"));
     }
@@ -83,12 +85,15 @@ mod tests {
     }
 
     #[test]
-    fn websocket_on_and_udp_off_with_builtin_server() {
+    fn websocket_on_and_udp_off_with_builtin_server_but_changeable() {
         let c = builtin_config();
         if has_builtin_server() {
-            assert_eq!(c["override-settings"][keys::OPTION_ALLOW_WEBSOCKET], "Y");
-            assert_eq!(c["override-settings"][keys::OPTION_DISABLE_UDP], "Y");
+            assert_eq!(c["default-settings"][keys::OPTION_ALLOW_WEBSOCKET], "Y");
+            assert_eq!(c["default-settings"][keys::OPTION_DISABLE_UDP], "Y");
         }
+        // Never locked: the switches must stay changeable.
+        assert!(c["override-settings"].get(keys::OPTION_ALLOW_WEBSOCKET).is_none());
+        assert!(c["override-settings"].get(keys::OPTION_DISABLE_UDP).is_none());
     }
 
     #[test]
