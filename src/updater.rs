@@ -1,5 +1,10 @@
 mod artifact;
 mod download;
+// M-Assist: self-update of the Debian package (root service).
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::start_auto_update_linux;
 
 use crate::common::do_check_software_update;
 use artifact::verified_update_artifact_from_release_page_url;

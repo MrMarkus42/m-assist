@@ -585,13 +585,21 @@ jobs:
           cd dist
           ls -l
           exe="m-assist-${VERSION}-x86_64.exe"
+          deb="m-assist-${VERSION}-x86_64.deb"
           test -f "$exe"
-          size=$(stat -c %s "$exe")
-          sha=$(sha256sum "$exe" | cut -d' ' -f1)
+          test -f "$deb"
           # Read by installed copies; only trusted after the owner signs it with minisign.
-          python3 - "$VERSION" "$exe" "$size" "$sha" "$GITHUB_REPOSITORY" <<'PY'
-          import json, sys, datetime
-          version, exe, size, sha, repo = sys.argv[1:]
+          python3 - "$VERSION" "$GITHUB_REPOSITORY" "$exe" "$deb" <<'PY'
+          import hashlib, json, os, sys, datetime
+          version, repo, exe, deb = sys.argv[1:]
+          def artifact(platform, fmt, name):
+              with open(name, "rb") as f:
+                  sha = hashlib.sha256(f.read()).hexdigest()
+              return {
+                  "platform": platform, "arch": "x86_64", "format": fmt,
+                  "url": f"https://github.com/{repo}/releases/download/{version}/{name}",
+                  "file_name": name, "size": os.path.getsize(name), "sha256": sha,
+              }
           meta = {
               "schema_version": 1,
               "app": "m-assist",
@@ -600,11 +608,11 @@ jobs:
               "release_id": version,
               "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "signature_key_id": "minisign",
-              "artifacts": [{
-                  "platform": "windows", "arch": "x86_64", "format": "exe",
-                  "url": f"https://github.com/{repo}/releases/download/{version}/{exe}",
-                  "file_name": exe, "size": int(size), "sha256": sha,
-              }],
+              "artifacts": [
+                  artifact("windows", "exe", exe),
+                  # Installed deb packages update themselves from 1.5.3+ (root service).
+                  artifact("linux", "deb", deb),
+              ],
           }
           with open("m-assist-update.json", "w", newline="\n") as f:
               json.dump(meta, f, indent=2)

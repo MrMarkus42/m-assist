@@ -442,6 +442,46 @@ mod m_assist_tests {
         assert!(interop(INTEROP_JSON, "1.4.6").is_err());
     }
 
+    /// Metadata as the release workflow writes it: Windows exe and Linux deb.
+    fn metadata_exe_and_deb(release: &str) -> Vec<u8> {
+        let base = format!("https://github.com/MrMarkus42/m-assist/releases/download/{release}");
+        format!(
+            r#"{{"schema_version":1,"app":"m-assist","package_id":"m-assist","version":"{release}",
+"release_id":"{release}","published_at":"2026-12-02T00:00:00Z","signature_key_id":"minisign",
+"artifacts":[
+{{"platform":"windows","arch":"x86_64","format":"exe","url":"{base}/m-assist-{release}-x86_64.exe",
+"file_name":"m-assist-{release}-x86_64.exe","size":1000,"sha256":"{SHA}"}},
+{{"platform":"linux","arch":"x86_64","format":"deb","url":"{base}/m-assist-{release}-x86_64.deb",
+"file_name":"m-assist-{release}-x86_64.deb","size":2000,"sha256":"{SHA}"}}]}}"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn exe_and_deb_are_both_found() {
+        let release = "1.5.4";
+        let meta = metadata_exe_and_deb(release);
+        let comment = format!("m-assist-update {release}");
+        let (pk, sig) = crate::m_assist::test_sign(&meta, &comment);
+        let prefix = crate::m_assist::release_download_prefix(release);
+        for (platform, format, size) in [("windows", "exe", 1000), ("linux", "deb", 2000)] {
+            let a = verify_m_assist_update_metadata_with_key(
+                &pk,
+                &meta,
+                sig.as_bytes(),
+                UpdateMetadataRequirements {
+                    expected_version: release,
+                    expected_release_id: release,
+                    expected_artifact_url_prefix: &prefix,
+                    artifact: UpdateArtifactQuery { platform, arch: "x86_64", format },
+                },
+            )
+            .unwrap();
+            assert_eq!(a.size, size);
+            assert!(a.url.ends_with(&format!("x86_64.{format}")));
+        }
+    }
+
     #[test]
     fn version_mismatch_is_rejected() {
         let m = metadata("m-assist", "1.4.7", "1.4.6", "MrMarkus42/m-assist");
