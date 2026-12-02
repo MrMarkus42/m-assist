@@ -326,6 +326,19 @@ fn no_active_sessions() -> bool {
 async fn query_uid(uid: u32) -> ResultType<bool> {
     const IPC_TIMEOUT_MS: u64 = 1_000;
     let mut conn = crate::ipc::connect_for_uid(IPC_TIMEOUT_MS, uid, "").await?;
+    // The socket lives in a folder the user owns: only trust an answer from
+    // this program's own process running as that user.
+    let (peer_pid, peer_uid) = crate::ipc::client_peer(&conn);
+    if peer_uid != Some(uid) {
+        bail!("ipc peer runs as {:?}, expected uid {}", peer_uid, uid);
+    }
+    let Some(pid) = peer_pid else {
+        bail!("ipc peer process unknown");
+    };
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe"))?;
+    if exe != Path::new(INSTALLED_EXE) {
+        bail!("ipc peer is not {}", INSTALLED_EXE);
+    }
     conn.send(&crate::ipc::Data::HasNoActiveConns(None)).await?;
     match conn.next_timeout(IPC_TIMEOUT_MS).await? {
         Some(crate::ipc::Data::HasNoActiveConns(Some(v))) => Ok(v),

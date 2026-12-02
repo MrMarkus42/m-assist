@@ -1572,6 +1572,13 @@ pub async fn connect(ms_timeout: u64, postfix: &str) -> ResultType<ConnectionTmp
     }
 }
 
+/// M-Assist: peer process id and user id of a client connection, for the
+/// Linux update check (it must talk to a real M-Assist `--server`).
+#[cfg(target_os = "linux")]
+pub(crate) fn client_peer(conn: &ConnectionTmpl<ConnClient>) -> (Option<u32>, Option<u32>) {
+    (conn.peer_pid(), conn.peer_uid())
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub async fn connect_for_uid(
     ms_timeout: u64,
