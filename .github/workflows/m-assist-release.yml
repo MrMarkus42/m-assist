@@ -2,6 +2,9 @@
 # DRAFT release. Nothing is published automatically.
 #
 # Start by hand, on a tag:   gh workflow run m-assist-release.yml --ref <tag>
+# If only a workflow had to be repaired after the tag was pushed, start it on the
+# branch instead (--ref m-assist). The tag stays where it is; the run stops unless
+# everything outside .github/workflows is identical to the tag.
 #
 # Needs these repository secrets (server values are built into the program,
 # they are not kept in the code):
@@ -42,6 +45,7 @@ jobs:
       - name: Checkout source code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Tag must match the program version
@@ -49,13 +53,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
-            echo "::error::Start this workflow on a tag (gh workflow run ... --ref <tag>)."
+          version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected version '${version}' in Cargo.toml."; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}."
             exit 1
           fi
-          version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
-          if [ "${GITHUB_REF_NAME}" != "${version}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}."
+          git rev-parse -q --verify "refs/tags/${version}^{commit}" || { echo "::error::Tag ${version} does not exist."; exit 1; }
+          if ! git diff --exit-code --stat "refs/tags/${version}^{commit}" HEAD -- . ':(exclude).github/workflows'; then
+            echo "::error::The source differs from tag ${version}. Only .github/workflows may differ."
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
@@ -124,6 +130,32 @@ jobs:
         uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
         with:
           version: ${{ env.LLVM_VERSION }}
+
+      - name: Provide unzip for the Flutter setup
+        # The runner image has no unzip since December 2026. The bsdtar that comes with
+        # Windows unpacks zip files as well, so nothing extra has to be downloaded.
+        shell: bash
+        run: |
+          command -v unzip && exit 0
+          mkdir -p "$RUNNER_TEMP/unzip-bin"
+          cat > "$RUNNER_TEMP/unzip-bin/unzip" <<'SH'
+          #!/usr/bin/env bash
+          # Only what the Flutter setup needs: unzip [-q] [-o] <archive> -d <dir>
+          set -euo pipefail
+          archive=""; dir="."
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dir="$2"; shift 2 ;;
+              -q|-o|-qq|-qo|-oq) shift ;;
+              -*) echo "unzip: option $1 not supported" >&2; exit 2 ;;
+              *) archive="$1"; shift ;;
+            esac
+          done
+          mkdir -p "$dir"
+          exec /c/Windows/System32/tar.exe -xf "$(cygpath -w "$archive")" -C "$(cygpath -w "$dir")"
+          SH
+          chmod +x "$RUNNER_TEMP/unzip-bin/unzip"
+          cygpath -w "$RUNNER_TEMP/unzip-bin" >> "$GITHUB_PATH"
 
       - name: Install flutter
         uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
@@ -462,7 +494,9 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          # No llvm: bindgen uses the libclang of Xcode, and Homebrew has no ready-made
+          # LLVM for Intel any more (building it runs into the six hour limit).
+          brew install create-dmg
           command -v pkg-config >/dev/null || brew install pkg-config
 
       - name: Install NASM 2.16
