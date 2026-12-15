@@ -80,6 +80,11 @@ def main():
             (r"(?m)^Maintainer: .*$", "Maintainer: Mr. M <mr.m@users.noreply.github.com>"),
             (r"(?m)^Homepage: .*$", "Homepage: https://github.com/MrMarkus42/m-assist"),
             (r"(?m)^Description: .*$", "Description: M-Assist remote support client."),
+            # Only meant for the stock package: an old RustDesk variant it replaces, and
+            # libraries for the DRM capture backend, which M-Assist does not contain.
+            (r"(?m)^Conflicts: rustdesk-unattended-wayland\n", ""),
+            (r"(?m)^Replaces: rustdesk-unattended-wayland\n", ""),
+            (r"(?m)^(Recommends: libayatana-appindicator3-1), libdrm2 .*$", r"\1"),
         ]
         for pattern, repl in replacements:
             c, n = re.subn(pattern, repl, c)
