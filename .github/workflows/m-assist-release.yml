@@ -601,6 +601,18 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
+      - name: Checkout release notes
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: res/m-assist/release-notes.md
+          sparse-checkout-cone-mode: false
+
+      - name: Text belongs to this version
+        run: |
+          grep -q "M-Assist ${VERSION}," res/m-assist/release-notes.md || { echo "::error::res/m-assist/release-notes.md is not for ${VERSION}"; exit 1; }
+          cp res/m-assist/release-notes.md release-notes.md
+
       - name: Download all builds
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
@@ -670,4 +682,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --draft --verify-tag \
             --title "M-Assist $VERSION" \
-            --notes "Entwurf. Vor dem Veroeffentlichen m-assist-update.json mit minisign signieren (tools/m-assist/sign-release.ps1 $VERSION)."
+            --notes-file release-notes.md

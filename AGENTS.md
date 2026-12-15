@@ -1,3 +1,8 @@
+# M-Assist
+
+Angepasste Fassung von RustDesk. Verteilung: GitHub Releases dieses Repositorys.
+Pflichtdateien: `.github/README.md` (statt `README.md`, das von RustDesk stammt und unverändert bleibt), `CHANGES.md`, `SECURITY.md`.
+
 # RustDesk Guide
 
 ## Project Layout
