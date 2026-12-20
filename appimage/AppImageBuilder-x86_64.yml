@@ -18,7 +18,7 @@ AppDir:
     id: m-assist
     name: m-assist
     icon: m-assist
-    version: 1.5.5
+    version: 1.5.5-1
     exec: usr/share/m-assist/m-assist
     exec_args: $@
   apt:

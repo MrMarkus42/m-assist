@@ -2,6 +2,18 @@
 
 Abweichungen von RustDesk und Entscheidungen mit Begründung. Neueste Version oben.
 
+## 1.5.5-1 (Dezember 2026)
+
+Grundlage: weiterhin RustDesk 1.5.5 (Commit c8fcee54). Der Programmcode ist gleich wie in M-Assist 1.5.5.
+
+- Neue Adressen für ID-Server und Relay-Server. Die Werte kommen wie bisher beim Bau aus geschützten Variablen.
+- Der Bauablauf nimmt auch Versionen mit Zusatz wie 1.5.5-1 an.
+
+### Entscheidungen
+
+- Die Nummer bleibt bei der von RustDesk, der Zusatz -1 steht für eine eigene Änderung. Folge: Installierte Versionen nehmen beim automatischen Update nur Nummern der Form x.y.z an und holen sich 1.5.5-1 nicht selbst. Diese Version wird überall von Hand installiert. Ab der nächsten Version ohne Zusatz geht es wieder automatisch.
+- In den Dateieigenschaften von Windows und unter macOS steht weiterhin 1.5.5, weil dort nur reine Zahlen erlaubt sind. Im Programm steht 1.5.5-1.
+
 ## 1.5.5 (Dezember 2026)
 
 Grundlage: RustDesk 1.5.5 (Commit c8fcee54), vorher 1.5.3.
