@@ -19,6 +19,18 @@ Unterstützt wird immer nur die neueste Version.
 
 Noch nicht vorhanden: Herstellerzertifikate für Windows und macOS.
 
+## Prüfprotokoll 1.5.5-1 (20.12.2026)
+
+Gegenüber 1.5.5 sind nur die Versionsnummer, die Dokumentation, die Versionsprüfung im Bauablauf und die eingebauten Serveradressen anders. Programmcode und Bibliotheken sind gleich.
+
+| Prüfung | Womit | Ergebnis |
+|---|---|---|
+| Tests | `cargo test --locked --lib` unter Linux | 268 von 268 bestanden |
+| Schwachstellen der Bibliotheken | cargo audit, Datenbank vom 20.12.2026 | dieselben 29 Meldungen wie bei 1.5.5, keine neue. Die Bewertung unten gilt weiter. |
+| Geheimnisse und statische Analyse | `m-assist-checks.yml` (gitleaks, CodeQL) | keine Geheimnisse gefunden. Dieselben 160 Meldungen zu Rust wie bei 1.5.5, keine neue, Bauabläufe ohne Funde. Die Bewertung unten gilt weiter. |
+
+Offen: Die Korrektur für serde_json hält die Wartezeit von 14 Tagen noch nicht ein und kommt mit der nächsten Version.
+
 ## Prüfprotokoll 1.5.5 (15.12.2026)
 
 | Prüfung | Womit | Ergebnis |
