@@ -6,6 +6,9 @@
 # branch instead (--ref m-assist). The tag stays where it is; the run stops unless
 # everything outside .github/workflows is identical to the tag.
 #
+# Test of the macOS packages only, on any branch, without a draft release and with
+# placeholder servers:   gh workflow run m-assist-release.yml --ref <branch> -f macos_test=true
+#
 # Needs these repository secrets (server values are built into the program,
 # they are not kept in the code):
 #   MASSIST_RENDEZVOUS_SERVER, MASSIST_RELAY_SERVER, MASSIST_API_SERVER, MASSIST_PUB_KEY
@@ -20,6 +23,11 @@ name: M-Assist release
 
 on:
   workflow_dispatch:
+    inputs:
+      macos_test:
+        description: "Only build and check the macOS packages (placeholder servers, no draft)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,6 +59,8 @@ jobs:
       - name: Tag must match the program version
         id: version
         shell: bash
+        env:
+          MACOS_TEST: ${{ inputs.macos_test }}
         run: |
           set -euo pipefail
           version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
@@ -58,6 +68,10 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${version}" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}."
             exit 1
+          fi
+          if [ "$MACOS_TEST" = "true" ]; then
+            echo "version=${version}" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           git rev-parse -q --verify "refs/tags/${version}^{commit}" || { echo "::error::Tag ${version} does not exist."; exit 1; }
           if ! git diff --exit-code --stat "refs/tags/${version}^{commit}" HEAD -- . ':(exclude).github/workflows'; then
@@ -67,6 +81,7 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: Built-in settings are present
+        if: ${{ !inputs.macos_test }}
         shell: bash
         env:
           MASSIST_RENDEZVOUS_SERVER: ${{ secrets.MASSIST_RENDEZVOUS_SERVER }}
@@ -94,6 +109,7 @@ jobs:
 
   build-topmost-window:
     needs: [prepare]
+    if: ${{ !inputs.macos_test }}
     uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
     with:
       upload-artifact: true
@@ -104,6 +120,7 @@ jobs:
 
   build-windows:
     name: Windows x86_64
+    if: ${{ !inputs.macos_test }}
     needs: [prepare, generate-bridge, build-topmost-window]
     runs-on: windows-2022
     env:
@@ -261,6 +278,7 @@ jobs:
 
   build-linux:
     name: Linux x86_64
+    if: ${{ !inputs.macos_test }}
     needs: [prepare, generate-bridge]
     runs-on: ubuntu-22.04
     env:
@@ -425,6 +443,7 @@ jobs:
 
   build-appimage:
     name: Linux AppImage x86_64
+    if: ${{ !inputs.macos_test }}
     needs: [prepare, build-linux]
     runs-on: ubuntu-22.04
     env:
@@ -480,10 +499,10 @@ jobs:
           - { target: aarch64-apple-darwin, os: macos-15, arch: aarch64, extra-build-args: "--screencapturekit", flutter-version: "3.44.9", bridge: bridge-artifact-flutter-3.44 }
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
-      MASSIST_RENDEZVOUS_SERVER: ${{ secrets.MASSIST_RENDEZVOUS_SERVER }}
-      MASSIST_RELAY_SERVER: ${{ secrets.MASSIST_RELAY_SERVER }}
-      MASSIST_API_SERVER: ${{ secrets.MASSIST_API_SERVER }}
-      MASSIST_PUB_KEY: ${{ secrets.MASSIST_PUB_KEY }}
+      MASSIST_RENDEZVOUS_SERVER: ${{ inputs.macos_test && 'id.example.invalid' || secrets.MASSIST_RENDEZVOUS_SERVER }}
+      MASSIST_RELAY_SERVER: ${{ inputs.macos_test && 'relay.example.invalid' || secrets.MASSIST_RELAY_SERVER }}
+      MASSIST_API_SERVER: ${{ inputs.macos_test && 'https://api.example.invalid' || secrets.MASSIST_API_SERVER }}
+      MASSIST_PUB_KEY: ${{ inputs.macos_test && 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' || secrets.MASSIST_PUB_KEY }}
       MASSIST_UPDATE_PUB_KEY: ${{ vars.MASSIST_UPDATE_PUB_KEY }}
     steps:
       - name: Checkout source code
@@ -579,7 +598,25 @@ jobs:
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
 
-      # Not signed yet: macOS asks the user to confirm on first start.
+      # build.py copies "service" into the app after Xcode has signed it, which breaks
+      # the seal: macOS then calls the app damaged. So sign again as the last change.
+      # Without an Apple certificate this is an ad hoc signature: macOS still asks the
+      # user to confirm the first start. Ad hoc code has no team, so the hardened
+      # runtime needs disable-library-validation to load the libraries of the app.
+      - name: Sign the finished app (ad hoc)
+        run: |
+          set -euo pipefail
+          app=$(ls -d ./flutter/build/macos/Build/Products/Release/*.app | head -1)
+          if codesign --verify --deep --strict --verbose=2 "$app"; then
+            echo "The seal was intact before signing."
+          else
+            echo "The seal was broken before signing, as expected."
+          fi
+          entitlements="$RUNNER_TEMP/m-assist.entitlements"
+          cp flutter/macos/Runner/Release.entitlements "$entitlements"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$entitlements"
+          bash .github/scripts/sign-macos-app.sh "$app" - "$entitlements"
+
       - name: Create dmg
         run: |
           CREATE_DMG="$(readlink -f "$(command -v create-dmg)")"
@@ -588,6 +625,46 @@ jobs:
           name=$(basename "$app")
           create-dmg --icon "$name" 200 190 --hide-extension "$name" --window-size 800 400 --app-drop-link 600 185 \
             "m-assist-${VERSION}-${{ matrix.job.arch }}.dmg" "$app"
+
+      - name: Check the app inside the dmg
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/dmg"
+          mkdir -p "$mount" "$RUNNER_TEMP/installed"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "m-assist-${VERSION}-${{ matrix.job.arch }}.dmg"
+          ditto "$mount/M-Assist.app" "$RUNNER_TEMP/installed/M-Assist.app"
+          hdiutil detach "$mount" -force
+          app="$RUNNER_TEMP/installed/M-Assist.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d --entitlements - --verbose=2 "$app"
+          if codesign -d --entitlements - "$app" 2>/dev/null | grep -q get-task-allow; then
+            echo "::error::The app allows debuggers to attach (get-task-allow)."
+            exit 1
+          fi
+          # Loads all libraries of the app, prints the version and ends. No connection.
+          reported=$(perl -e "alarm 60; exec @ARGV" "$app/Contents/MacOS/M-Assist" --version | tail -1)
+          if [ "$reported" != "$VERSION" ]; then
+            echo "::error::The app reports version '${reported}' instead of '${VERSION}'."
+            exit 1
+          fi
+          echo "Starts and reports version ${reported}."
+          csrutil status || true
+          spctl --assess --type execute --verbose=4 "$app" || echo "Gatekeeper asks the user, because there is no Apple certificate."
+
+      # Only with the placeholder servers: a test must never reach the real ones.
+      - name: Open the window of the app
+        if: ${{ inputs.macos_test }}
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/installed/M-Assist.app"
+          open -n "$app"
+          sleep 20
+          if ! pgrep -f "$app/Contents/MacOS/M-Assist"; then
+            echo "::error::The app is not running 20 seconds after the start."
+            ls -l ~/Library/Logs/DiagnosticReports || true
+            exit 1
+          fi
+          pkill -f "$app/Contents/MacOS/M-Assist"
 
       - name: Upload dmg
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -598,6 +675,7 @@ jobs:
 
   generate-sbom:
     name: List of components (SBOM)
+    if: ${{ !inputs.macos_test }}
     needs: [prepare]
     runs-on: ubuntu-22.04
     env:
@@ -628,6 +706,7 @@ jobs:
 
   draft-release:
     name: Draft release
+    if: ${{ !inputs.macos_test }}
     needs: [prepare, generate-sbom, build-windows, build-linux, build-appimage, build-macos]
     runs-on: ubuntu-22.04
     permissions:

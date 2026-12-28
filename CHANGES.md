@@ -2,6 +2,16 @@
 
 Abweichungen von RustDesk und Entscheidungen mit Begründung. Neueste Version oben.
 
+## Nächste Version (in Arbeit)
+
+- macOS: "M-Assist ist beschädigt" beim ersten Start behoben. Beim Bau kam das Hilfsprogramm `service` erst nach dem Signieren in die App, dadurch war die Signatur ungültig. Betroffen waren alle bisherigen Mac-Pakete aus diesem Bauablauf. Die App wird jetzt ganz am Ende signiert.
+- macOS: Fremde Programme können sich nicht mehr über das Entwicklerrecht `get-task-allow` in die laufende App einklinken.
+- Der Bauablauf prüft am fertigen Mac-Paket die Signatur und ob die App startet. Ein Testbau nur für macOS ist ohne Release möglich und benutzt Platzhalter statt echter Serveradressen.
+
+### Entscheidungen
+
+- Ohne Zertifikat von Apple bleibt die Signatur eine einfache (ad hoc). macOS fragt deshalb beim ersten Start weiter nach. Damit die App ihre eigenen Bibliotheken laden darf, ist `disable-library-validation` gesetzt, der übrige Schutz (Hardened Runtime) bleibt an.
+
 ## 1.5.5-1 (Dezember 2026)
 
 Grundlage: weiterhin RustDesk 1.5.5 (Commit c8fcee54). Der Programmcode ist gleich wie in M-Assist 1.5.5.
