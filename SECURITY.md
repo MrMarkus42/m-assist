@@ -19,6 +19,17 @@ Unterstützt wird immer nur die neueste Version.
 
 Noch nicht vorhanden: Herstellerzertifikate für Windows und macOS.
 
+## Prüfprotokoll nächste Version (in Arbeit, Stand 29.12.2026)
+
+Bisher geprüft ist nur die Korrektur der Mac-Signatur. Die übrigen Prüfungen folgen vor dem Release.
+
+| Prüfung | Womit | Ergebnis |
+|---|---|---|
+| Mac-Paket Intel und ARM | Testbau mit Platzhalter-Servern auf macOS 26 (Intel) und macOS 15 (ARM) | Signatur vor der Korrektur ungültig, danach gültig, auch in der App aus dem fertigen dmg. Programm startet und läuft nach 20 Sekunden noch (Fenster nicht per Bild geprüft). |
+| Geheimnisse und statische Analyse | gitleaks, `m-assist-checks.yml` | bestanden |
+
+Auf den Testrechnern ist der Systemschutz von macOS (SIP) abgeschaltet. Deshalb wurde der ARM-Testbau zusätzlich auf einem normalen Mac geöffnet (29.12.2026): startet ohne die Meldung "beschädigt".
+
 ## Prüfprotokoll 1.5.5-1 (20.12.2026)
 
 Gegenüber 1.5.5 sind nur die Versionsnummer, die Dokumentation, die Versionsprüfung im Bauablauf und die eingebauten Serveradressen anders. Programmcode und Bibliotheken sind gleich.
