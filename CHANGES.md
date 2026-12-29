@@ -2,15 +2,19 @@
 
 Abweichungen von RustDesk und Entscheidungen mit Begründung. Neueste Version oben.
 
-## Nächste Version (in Arbeit)
+## 1.5.5-2 (Dezember 2026)
+
+Grundlage: weiterhin RustDesk 1.5.5 (Commit c8fcee54).
 
 - macOS: "M-Assist ist beschädigt" beim ersten Start behoben. Beim Bau kam das Hilfsprogramm `service` erst nach dem Signieren in die App, dadurch war die Signatur ungültig. Betroffen waren alle bisherigen Mac-Pakete aus diesem Bauablauf. Die App wird jetzt ganz am Ende signiert.
 - macOS: Fremde Programme können sich nicht mehr über das Entwicklerrecht `get-task-allow` in die laufende App einklinken.
 - Der Bauablauf prüft am fertigen Mac-Paket die Signatur und ob die App startet. Ein Testbau nur für macOS ist ohne Release möglich und benutzt Platzhalter statt echter Serveradressen. Fehlt bei GitHub ein ARM-Rechner mit macOS 15, kann der Testbau für ARM auf macOS 26 laufen. Veröffentlichte Pakete entstehen weiter auf macOS 15.
+- Bibliothek serde_json 1.0.157 (vorher 1.0.118), behebt RUSTSEC-2026-0650 und 0659. Sie bringt die kleine Bibliothek zmij 1.0.23 mit (Umwandlung von Kommazahlen in Text).
 
 ### Entscheidungen
 
 - Ohne Zertifikat von Apple bleibt die Signatur eine einfache (ad hoc). macOS fragt deshalb beim ersten Start weiter nach. Damit die App ihre eigenen Bibliotheken laden darf, ist `disable-library-validation` gesetzt, der übrige Schutz (Hardened Runtime) bleibt an.
+- Die Nummer bleibt wieder bei der von RustDesk. Der Mac-Fehler betrifft nur Macs, deshalb holen sich Windows und Linux diese Version nicht von selbst.
 
 ## 1.5.5-1 (Dezember 2026)
 

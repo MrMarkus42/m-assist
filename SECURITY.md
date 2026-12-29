@@ -19,16 +19,20 @@ Unterstützt wird immer nur die neueste Version.
 
 Noch nicht vorhanden: Herstellerzertifikate für Windows und macOS.
 
-## Prüfprotokoll nächste Version (in Arbeit, Stand 29.12.2026)
+## Prüfprotokoll 1.5.5-2 (29.12.2026)
 
-Bisher geprüft ist nur die Korrektur der Mac-Signatur. Die übrigen Prüfungen folgen vor dem Release.
+Gegenüber 1.5.5-1 sind der Bauablauf für macOS, die Bibliothek serde_json (mit der neuen Bibliothek zmij) und die Versionsnummer anders. Der eigene Programmcode ist gleich.
 
 | Prüfung | Womit | Ergebnis |
 |---|---|---|
-| Mac-Paket Intel und ARM | Testbau mit Platzhalter-Servern auf macOS 26 (Intel) und macOS 15 (ARM) | Signatur vor der Korrektur ungültig, danach gültig, auch in der App aus dem fertigen dmg. Programm startet und läuft nach 20 Sekunden noch (Fenster nicht per Bild geprüft). |
-| Geheimnisse und statische Analyse | gitleaks, `m-assist-checks.yml` | bestanden |
+| Tests | `cargo test --locked --lib` unter Linux | 268 von 268 bestanden |
+| Schwachstellen der Bibliotheken | cargo audit, Datenbank vom 29.12.2026 | 28 Meldungen. Die beiden zu serde_json sind erledigt, neu ist eine zu zbus (siehe unten). Für die übrigen gilt die Bewertung bei 1.5.5 weiter. |
+| Neue Bibliothek zmij 1.0.23 | Durchsicht des Quelltexts und des Bauskripts | Vom Autor von serde_json, MIT-Lizenz, vom 13.07.2026. Kein Netzwerk, kein Dateizugriff, das Bauskript fragt nur die Rust-Version ab. |
+| Geheimnisse | gitleaks | keine Funde |
+| Mac-Pakete Intel und ARM | Testbau mit Platzhalter-Servern auf macOS 26 (Intel) und macOS 15 (ARM) | Signatur vor der Korrektur ungültig, danach gültig, auch in der App aus dem fertigen dmg. Programm startet und läuft nach 20 Sekunden noch. |
+| Start auf einem normalen Mac (ARM) | Testbau von Hand geöffnet | startet ohne die Meldung "beschädigt" |
 
-Auf den Testrechnern ist der Systemschutz von macOS (SIP) abgeschaltet. Deshalb wurde der ARM-Testbau zusätzlich auf einem normalen Mac geöffnet (29.12.2026): startet ohne die Meldung "beschädigt".
+Neue Meldung: zbus 3.15.2, RUSTSEC-2026-0724. Ein Programm auf demselben Linux-Rechner könnte die Verbindung zum Systembus D-Bus unterbrechen. M-Assist nutzt zbus nur als Aufrufer: Bildschirm wach halten, Herunterfahren, Symbol in der Taskleiste. Betroffen wären nur diese Funktionen, aus der Ferne geht es nicht. Für die Reihe 3 gibt es keine Korrektur. Offen, bis RustDesk auf eine neuere Hauptversion wechselt.
 
 ## Prüfprotokoll 1.5.5-1 (20.12.2026)
 
