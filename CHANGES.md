@@ -6,7 +6,7 @@ Abweichungen von RustDesk und Entscheidungen mit Begründung. Neueste Version ob
 
 - macOS: "M-Assist ist beschädigt" beim ersten Start behoben. Beim Bau kam das Hilfsprogramm `service` erst nach dem Signieren in die App, dadurch war die Signatur ungültig. Betroffen waren alle bisherigen Mac-Pakete aus diesem Bauablauf. Die App wird jetzt ganz am Ende signiert.
 - macOS: Fremde Programme können sich nicht mehr über das Entwicklerrecht `get-task-allow` in die laufende App einklinken.
-- Der Bauablauf prüft am fertigen Mac-Paket die Signatur und ob die App startet. Ein Testbau nur für macOS ist ohne Release möglich und benutzt Platzhalter statt echter Serveradressen.
+- Der Bauablauf prüft am fertigen Mac-Paket die Signatur und ob die App startet. Ein Testbau nur für macOS ist ohne Release möglich und benutzt Platzhalter statt echter Serveradressen. Fehlt bei GitHub ein ARM-Rechner mit macOS 15, kann der Testbau für ARM auf macOS 26 laufen. Veröffentlichte Pakete entstehen weiter auf macOS 15.
 
 ### Entscheidungen
 

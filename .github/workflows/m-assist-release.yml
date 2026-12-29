@@ -8,6 +8,7 @@
 #
 # Test of the macOS packages only, on any branch, without a draft release and with
 # placeholder servers:   gh workflow run m-assist-release.yml --ref <branch> -f macos_test=true
+# If GitHub has no free macos-15 runner for ARM, add  -f macos_arm26=true  (ARM only, on macos-26).
 #
 # Needs these repository secrets (server values are built into the program,
 # they are not kept in the code):
@@ -26,6 +27,10 @@ on:
     inputs:
       macos_test:
         description: "Only build and check the macOS packages (placeholder servers, no draft)"
+        type: boolean
+        default: false
+      macos_arm26:
+        description: "With macos_test: only the ARM package, on a macos-26 runner"
         type: boolean
         default: false
 
@@ -496,7 +501,10 @@ jobs:
       matrix:
         job:
           - { target: x86_64-apple-darwin, os: macos-26-intel, arch: x86_64, extra-build-args: "", flutter-version: "3.24.5", bridge: bridge-artifact }
-          - { target: aarch64-apple-darwin, os: macos-15, arch: aarch64, extra-build-args: "--screencapturekit", flutter-version: "3.44.9", bridge: bridge-artifact-flutter-3.44 }
+          - { target: aarch64-apple-darwin, os: "${{ inputs.macos_test && inputs.macos_arm26 && 'macos-26' || 'macos-15' }}", arch: aarch64, extra-build-args: "--screencapturekit", flutter-version: "3.44.9", bridge: bridge-artifact-flutter-3.44 }
+        # "none" matches nothing: normal runs build both.
+        exclude:
+          - job: { arch: "${{ inputs.macos_test && inputs.macos_arm26 && 'x86_64' || 'none' }}" }
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       MASSIST_RENDEZVOUS_SERVER: ${{ inputs.macos_test && 'id.example.invalid' || secrets.MASSIST_RENDEZVOUS_SERVER }}
